@@ -64,3 +64,86 @@ def evaluate_scores(calib_human_scores: np.ndarray, y_test: np.ndarray, test_sco
         for k, (lo, hi) in ci.items():
             res[f"{k}_ci_low"], res[f"{k}_ci_high"] = lo, hi
     return res
+
+
+# --------------------------------------------------------------------------------------
+# Experiment driver: detectors x folds
+# --------------------------------------------------------------------------------------
+
+def load_features(features_dir) -> "pd.DataFrame":
+    """Per-text features computed at extraction time (float32), one row per uid.
+
+    Columns: uid, n_tokens, the 5 core features and the zero-shot scores.
+    """
+    from pathlib import Path
+
+    import pyarrow.parquet as pq
+
+    files = sorted((Path(features_dir) / "shards").glob("shard_*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"No feature shards in {features_dir}")
+    cols = None
+    frames = []
+    for f in files:
+        names = pq.read_schema(f).names
+        cols = ["uid", "n_tokens"] + [c for c in names if c.startswith("f32_")]
+        frames.append(pq.read_table(f, columns=cols).to_pandas())
+    import pandas as pd
+    df = pd.concat(frames, ignore_index=True)
+    return df.rename(columns={c: c[4:] for c in df.columns if c.startswith("f32_")})
+
+
+def _detector_logreg(df, fold, dcfg: dict, seed: int):
+    from .classify import make_logreg, standardized_coefficients, tune_logreg_C
+    feats = list(dcfg["features"])
+    X = df[feats].to_numpy(dtype=float)
+    y = df["label"].to_numpy()
+    tr = fold.train
+    C, cv_scores = tune_logreg_C(X[tr], y[tr], df["group_id"].to_numpy()[tr],
+                                 Cs=tuple(dcfg.get("Cs", (0.01, 0.1, 1.0, 10.0, 100.0))),
+                                 class_weight=dcfg.get("class_weight", "balanced"), seed=seed)
+    model = make_logreg(C, dcfg.get("class_weight", "balanced"), seed).fit(X[tr], y[tr])
+    # decision_function is monotone in the probability and avoids saturation at 0/1
+    scores = model.decision_function(X)
+    info = {"C": C, "cv_auroc": cv_scores,
+            "coefficients": standardized_coefficients(model, feats)}
+    return scores, info
+
+
+def _detector_score(df, fold, dcfg: dict, seed: int):
+    return dcfg.get("sign", 1.0) * df[dcfg["column"]].to_numpy(dtype=float), {}
+
+
+DETECTORS = {"logreg": _detector_logreg, "score": _detector_score}
+
+
+def run_experiment(data: "pd.DataFrame", feats: "pd.DataFrame", cfg: dict, folds) -> dict:
+    """Run every configured detector on every fold. Returns DataFrames of results."""
+    import pandas as pd
+
+    ev = cfg["eval"]
+    df = data.merge(feats, on="uid", how="inner", validate="one_to_one").reset_index(drop=True)
+    rows, by_model, coefs = [], [], []
+    for fold_fn in folds:
+        fold = fold_fn(df)
+        print(fold.describe(df), flush=True)
+        y_test = df["label"].to_numpy()[fold.test]
+        for dname, dcfg in ev["detectors"].items():
+            scores, info = DETECTORS[dcfg["type"]](df, fold, dcfg, cfg["seed"])
+            if not np.isfinite(scores[fold.calib | fold.test]).all():
+                raise ValueError(f"Non-finite scores for detector {dname} on {fold.name}")
+            res = evaluate_scores(scores[fold.calib], y_test, scores[fold.test],
+                                  target_fpr=ev["target_fpr"], n_boot=ev["n_bootstrap"],
+                                  seed=cfg["seed"])
+            rows.append({"fold": fold.name, "held_out": fold.held_out or "all (in-dist.)",
+                         "detector": dname, **res, "C": info.get("C")})
+            # TPR per generator at the same threshold (e.g. chatgpt vs gpt4 inside GPT)
+            test_df = df[fold.test]
+            for m, g in test_df[test_df.label == 1].groupby("model"):
+                s = scores[g.index.to_numpy()]
+                by_model.append({"fold": fold.name, "detector": dname, "model": m,
+                                 "tpr": float((s > res["threshold"]).mean()), "n": len(g)})
+            for f, c in info.get("coefficients", {}).items():
+                coefs.append({"fold": fold.name, "detector": dname, "feature": f, "coef": c})
+    return {"metrics": pd.DataFrame(rows), "by_model": pd.DataFrame(by_model),
+            "coefficients": pd.DataFrame(coefs), "n_rows_evaluated": len(df)}

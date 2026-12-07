@@ -1,0 +1,11 @@
+# Local CPU dry run of the whole pipeline with the small Qwen3-0.6B pair.
+# Numbers from this config are NOT results; outputs stay under DATA_DIR.
+_base_:
+  - midterm_raid_qwen3.yaml
+  - scorers/qwen3_0.6b_dev.yaml
+
+name: dev_dryrun_qwen3_0.6b
+paths:
+  results_dir: ${DATA_DIR}/dryrun_results
+eval:
+  n_bootstrap: 200

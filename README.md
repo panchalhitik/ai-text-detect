@@ -38,6 +38,27 @@ python -m venv .venv
 `requirements-lock.txt` lists the exact versions used locally. Every result folder
 also contains a `run_meta.json` with the resolved config and library versions.
 
+## Reproduce the midterm results
+
+1. **Laptop:** build the RAID subset (downloads RAID `train_none.csv`, ~800 MB, once):
+   ```powershell
+   .venv\Scripts\python scripts\prepare_data.py --config configs\midterm_raid_qwen3.yaml --inventory
+   .venv\Scripts\python scripts\prepare_data.py --config configs\midterm_raid_qwen3.yaml
+   ```
+   Copy `data/datasets/raid_chat_midterm.parquet` to `MyDrive/ai-text-detect/datasets/`.
+2. **Colab (T4):** run `notebooks/colab_02_feature_extraction.ipynb` (timing run on 200
+   texts, then the full run; re-run after a disconnect to resume).
+3. **Laptop:** copy `MyDrive/ai-text-detect/features/qwen3-1.7b/` to `data/features/qwen3-1.7b/`, then
+   ```powershell
+   .venv\Scripts\python scripts\train_eval.py --config configs\midterm_raid_qwen3.yaml
+   .venv\Scripts\python scripts\report.py --config configs\midterm_raid_qwen3.yaml
+   ```
+   or run `notebooks/laptop_04_classify_and_report.ipynb`.
+
+`configs/dev_dryrun_qwen3_0.6b.yaml` runs the same pipeline on CPU with the small
+Qwen3-0.6B pair (`scripts/extract.py ... --limit 600`) to check everything end to end;
+its outputs stay under `DATA_DIR` and are not results.
+
 ## Data location
 
 All data lives under `DATA_DIR` (environment variable): Google Drive on Colab,
