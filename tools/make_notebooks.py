@@ -53,6 +53,11 @@ else:
 !git log --oneline -1
 # Lower-bound pins only: Colab's own torch build is kept.
 !pip install -q -e .
+# An editable install is only picked up by *new* Python processes (the !python scripts).
+# Make it importable in this already-running kernel too:
+import sys
+if f"{repo}/src" not in sys.path:
+    sys.path.insert(0, f"{repo}/src")
 '''
 
 colab02 = nb([
