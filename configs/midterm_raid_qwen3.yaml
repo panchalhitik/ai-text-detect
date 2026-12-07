@@ -1,0 +1,56 @@
+# Midterm experiment: RAID chat generators, Qwen3 scorer pair, in-distribution + LOFO.
+_base_:
+  - scorers/qwen3_1.7b.yaml
+
+name: midterm_raid_qwen3
+seed: 42
+
+paths:
+  data_dir: ${DATA_DIR}
+  raid_cache: ${DATA_DIR}/raw/raid
+  dataset: ${DATA_DIR}/datasets/raid_chat_midterm.parquet
+  features_dir: ${DATA_DIR}/features
+  results_dir: results/midterm
+
+data:
+  max_tokens: 256           # truncate to the first 256 scorer tokens
+  min_tokens: 64            # drop shorter texts
+  tokenizer: Qwen/Qwen3-1.7B-Base   # used for length filtering at prep time
+  split:
+    fractions: {train: 0.6, calib: 0.2, test: 0.2}
+    stratify: domain
+  raid:
+    url: https://dataset.raid-bench.xyz/train_none.csv   # train split without adversarial attacks
+    domains: [news, wiki, abstracts, reddit]
+    models: [chatgpt, gpt4, llama-chat, mistral-chat, mpt-chat, cohere-chat]
+    decoding: sampling
+    repetition_penalty: "no"
+    attack: none
+    n_per_model: 1000
+    n_human: 6000
+
+# Generator -> family. RAID base and chat versions of one model are one family.
+families:
+  GPT: [gpt2, gpt3, chatgpt, gpt4]
+  Mistral: [mistral, mistral-chat]
+  MPT: [mpt, mpt-chat]
+  Cohere: [cohere, cohere-chat]
+  Llama: [llama-chat]
+
+eval:
+  target_fpr: 0.01
+  n_bootstrap: 1000
+  lofo_families: [GPT, Llama, Mistral, MPT, Cohere]
+  lofo_test_pool: [calib, test]
+  detectors:
+    hybrid_logreg:
+      type: logreg
+      features: [mean_logp, mean_logrank, mean_entropy, burstiness, binoculars]
+      class_weight: balanced
+      Cs: [0.01, 0.1, 1.0, 10.0, 100.0]
+    binoculars:
+      type: score
+      column: binoculars_score
+    fast_detectgpt:
+      type: score
+      column: fast_detectgpt

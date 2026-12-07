@@ -1,0 +1,10 @@
+# Small pair for local CPU development and the slow sanity test.
+scorer:
+  name: qwen3-0.6b-dev
+  observer: Qwen/Qwen3-0.6B-Base
+  performer: Qwen/Qwen3-0.6B
+  dtype: float32
+  attn_implementation: sdpa
+  batch_size: 4
+  stat_chunk: 2
+  shard_size: 64

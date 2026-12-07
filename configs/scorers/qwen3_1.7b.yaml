@@ -1,0 +1,11 @@
+# Primary scorer pair (Apache-2.0, not gated). Shared tokenizer is asserted at load time.
+scorer:
+  name: qwen3-1.7b
+  observer: Qwen/Qwen3-1.7B-Base
+  performer: Qwen/Qwen3-1.7B
+  dtype: float16              # T4 has no bfloat16; switch to float32 if NaN/inf appear
+  attn_implementation: sdpa
+  batch_size: 16              # tune on the T4
+  stat_chunk: 4               # rows per float32 stats chunk (bounds GPU memory)
+  shard_size: 512
+  cache_dtype: float32        # per-token cache; float16 loses ~1e-2 on Fast-DetectGPT

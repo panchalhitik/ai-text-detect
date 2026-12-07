@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "detect"
+version = "0.1.0"
+description = "Hybrid detection of AI-generated text: frozen-LLM surprise features + classical classifier"
+requires-python = ">=3.10"
+# Lower bounds only, so Colab/Kaggle keep their preinstalled torch build.
+# Exact versions used locally are in requirements-lock.txt; every result logs its versions.
+dependencies = [
+    "torch>=2.4",
+    "transformers>=4.51",   # Qwen3 support
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pyarrow>=15",          # float16 in Parquet
+    "scikit-learn>=1.4",
+    "matplotlib>=3.8",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: downloads real Hugging Face models (run with -m slow)",
+]
+addopts = "-m 'not slow'"
