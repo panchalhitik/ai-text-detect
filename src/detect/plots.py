@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import matplotlib
+import matplotlib.ticker
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -49,6 +50,14 @@ def tpr_bar_chart(metrics: pd.DataFrame, out_base: str | Path, title: str,
 
     ax.set_xticks(x, groups, color=TEXT)
     ax.set_ylim(0, 1.0)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    # The in-distribution warm-up answers a different question than the held-out folds
+    indist = [i for i, g in enumerate(groups) if g.startswith("all")]
+    if indist and len(groups) > 1:
+        sep = indist[-1] + 0.5
+        ax.axvline(sep, color=TEXT_2, linewidth=0.8, linestyle=(0, (3, 3)), zorder=1)
+        ax.text(sep + 0.05, 0.98, "leave-one-family-out →", color=TEXT_2, fontsize=8,
+                va="top", ha="left", transform=ax.get_xaxis_transform())
     ax.set_ylabel(f"TPR at {target_fpr:.0%} FPR (human-calibrated)", color=TEXT)
     ax.set_xlabel("Held-out generator family", color=TEXT)
     ax.set_title(title, color=TEXT, loc="left", fontsize=11)
