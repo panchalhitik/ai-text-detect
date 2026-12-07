@@ -17,7 +17,7 @@ def nb(cells):
 
 COLAB_SETUP = r'''
 # --- Settings -------------------------------------------------------------------
-REPO_URL = "https://github.com/<your-user>/ai-text-detect.git"   # <- set once
+REPO_URL = "https://github.com/panchalhitik/ai-text-detect.git"   # <- set once
 BRANCH = "main"
 CONFIG = "configs/midterm_raid_qwen3.yaml"
 
