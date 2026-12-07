@@ -117,17 +117,42 @@ def _detector_score(df, fold, dcfg: dict, seed: int):
 DETECTORS = {"logreg": _detector_logreg, "score": _detector_score}
 
 
+def paired_tpr_difference(y: np.ndarray, s_a: np.ndarray, thr_a: float, s_b: np.ndarray,
+                          thr_b: float, n_boot: int = 1000, alpha: float = 0.05,
+                          seed: int = 0) -> dict[str, float]:
+    """TPR(a) - TPR(b) at each detector's own calibrated threshold, with a paired bootstrap:
+    the same resampled AI test texts are used for both detectors. Calibration thresholds stay
+    fixed (as in `bootstrap_ci`). p_two_sided = 2 * min(P(diff <= 0), P(diff >= 0))."""
+    rng = np.random.default_rng(seed)
+    ai = np.asarray(y).astype(int) == 1
+    fa = np.asarray(s_a)[ai] > thr_a
+    fb = np.asarray(s_b)[ai] > thr_b
+    d = fa.astype(float) - fb.astype(float)
+    n = len(d)
+    boots = np.array([d[rng.integers(0, n, n)].mean() for _ in range(n_boot)])
+    lo, hi = np.percentile(boots, [100 * alpha / 2, 100 * (1 - alpha / 2)])
+    p = 2 * min((boots <= 0).mean(), (boots >= 0).mean())
+    return {"diff": float(d.mean()), "ci_low": float(lo), "ci_high": float(hi),
+            "p_two_sided": float(min(1.0, p))}
+
+
 def run_experiment(data: "pd.DataFrame", feats: "pd.DataFrame", cfg: dict, folds) -> dict:
-    """Run every configured detector on every fold. Returns DataFrames of results."""
+    """Run every configured detector on every fold. Returns DataFrames of results.
+
+    Detectors with `diagnostic: true` (e.g. a length-only baseline) are evaluated the same
+    way but flagged, so reports can keep them out of the main table.
+    """
     import pandas as pd
 
     ev = cfg["eval"]
     df = data.merge(feats, on="uid", how="inner", validate="one_to_one").reset_index(drop=True)
-    rows, by_model, coefs = [], [], []
+    rows, by_model, coefs, cvs, paired = [], [], [], [], []
+    ref = ev.get("paired_reference")      # e.g. "hybrid_logreg": compared with every other
     for fold_fn in folds:
         fold = fold_fn(df)
         print(fold.describe(df), flush=True)
         y_test = df["label"].to_numpy()[fold.test]
+        fold_scores = {}
         for dname, dcfg in ev["detectors"].items():
             scores, info = DETECTORS[dcfg["type"]](df, fold, dcfg, cfg["seed"])
             if not np.isfinite(scores[fold.calib | fold.test]).all():
@@ -135,8 +160,10 @@ def run_experiment(data: "pd.DataFrame", feats: "pd.DataFrame", cfg: dict, folds
             res = evaluate_scores(scores[fold.calib], y_test, scores[fold.test],
                                   target_fpr=ev["target_fpr"], n_boot=ev["n_bootstrap"],
                                   seed=cfg["seed"])
+            fold_scores[dname] = (scores[fold.test], res["threshold"])
             rows.append({"fold": fold.name, "held_out": fold.held_out or "all (in-dist.)",
-                         "detector": dname, **res, "C": info.get("C")})
+                         "detector": dname, "diagnostic": bool(dcfg.get("diagnostic", False)),
+                         **res, "C": info.get("C")})
             # TPR per generator at the same threshold (e.g. chatgpt vs gpt4 inside GPT)
             test_df = df[fold.test]
             for m, g in test_df[test_df.label == 1].groupby("model"):
@@ -145,5 +172,18 @@ def run_experiment(data: "pd.DataFrame", feats: "pd.DataFrame", cfg: dict, folds
                                  "tpr": float((s > res["threshold"]).mean()), "n": len(g)})
             for f, c in info.get("coefficients", {}).items():
                 coefs.append({"fold": fold.name, "detector": dname, "feature": f, "coef": c})
+            for C, auc in info.get("cv_auroc", {}).items():
+                cvs.append({"fold": fold.name, "detector": dname, "C": C, "cv_auroc": auc,
+                            "chosen": C == info.get("C")})
+        if ref in fold_scores:
+            for other, (s_b, t_b) in fold_scores.items():
+                if other == ref or ev["detectors"][other].get("diagnostic"):
+                    continue
+                s_a, t_a = fold_scores[ref]
+                paired.append({"fold": fold.name, "a": ref, "b": other,
+                               **paired_tpr_difference(y_test, s_a, t_a, s_b, t_b,
+                                                       n_boot=ev["n_bootstrap"],
+                                                       seed=cfg["seed"])})
     return {"metrics": pd.DataFrame(rows), "by_model": pd.DataFrame(by_model),
-            "coefficients": pd.DataFrame(coefs), "n_rows_evaluated": len(df)}
+            "coefficients": pd.DataFrame(coefs), "cv": pd.DataFrame(cvs),
+            "paired": pd.DataFrame(paired), "n_rows_evaluated": len(df)}

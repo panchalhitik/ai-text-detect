@@ -46,3 +46,15 @@ def test_tpr_at_fpr_roc_perfect_and_random():
     assert tpr_at_fpr_roc(y, np.r_[np.zeros(100), np.ones(100)]) == 1.0
     m = metrics_at_threshold(y, np.r_[np.zeros(100), np.ones(100)], 0.5)
     assert m["tpr"] == 1.0 and m["fpr"] == 0.0
+
+
+def test_paired_tpr_difference():
+    from detect.evaluate import paired_tpr_difference
+    rng = np.random.default_rng(0)
+    y = np.r_[np.zeros(500), np.ones(2000)]
+    a = np.r_[rng.normal(0, 1, 500), rng.normal(3, 1, 2000)]
+    b = a - 1.0 * (y == 1)                     # b is a strictly weaker copy of a on AI texts
+    r = paired_tpr_difference(y, a, 2.33, b, 2.33, n_boot=300)
+    assert r["diff"] > 0 and r["ci_low"] > 0 and r["p_two_sided"] < 0.01
+    same = paired_tpr_difference(y, a, 2.33, a, 2.33, n_boot=50)
+    assert same["diff"] == 0 and same["p_two_sided"] == 1.0

@@ -52,6 +52,8 @@ def main() -> None:
     out["metrics"].to_csv(out_dir / "metrics.csv", index=False)
     out["by_model"].to_csv(out_dir / "metrics_by_model.csv", index=False)
     out["coefficients"].to_csv(out_dir / "logreg_coefficients.csv", index=False)
+    out["cv"].to_csv(out_dir / "logreg_cv.csv", index=False)
+    out["paired"].to_csv(out_dir / "paired_tpr_differences.csv", index=False)
     write_run_metadata(out_dir, cfg, extra={
         "features_dir": str(feat_dir), "n_texts_evaluated": out["n_rows_evaluated"],
         "n_texts_in_dataset": len(data), "missing_features": len(missing)})

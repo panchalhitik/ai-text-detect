@@ -28,7 +28,9 @@ def main() -> None:
     args = ap.parse_args()
     cfg = load_config(args.config)
     res_dir = Path(args.results or cfg["paths"]["results_dir"])
-    m = pd.read_csv(res_dir / "metrics.csv")
+    m_all = pd.read_csv(res_dir / "metrics.csv")
+    diag_mask = m_all["diagnostic"].astype(bool) if "diagnostic" in m_all else False
+    m = m_all[~diag_mask].reset_index(drop=True)
     meta = json.loads((res_dir / "run_meta.json").read_text(encoding="utf-8"))
 
     table = pd.DataFrame({
@@ -57,6 +59,39 @@ def main() -> None:
     (res_dir / "tpr_by_generator.md").write_text(
         "# TPR at the calibrated threshold, per generator\n\n" + (100 * pivot).round(1).to_markdown()
         + "\n", encoding="utf-8")
+
+    extra = []
+    paired_path = res_dir / "paired_tpr_differences.csv"
+    if paired_path.exists() and paired_path.stat().st_size > 1:
+        pr = pd.read_csv(paired_path)
+        pr_t = pd.DataFrame({
+            "Fold": pr["fold"],
+            "Comparison": pr["a"].map(lambda d: DETECTOR_LABELS.get(d, d)) + " - "
+                          + pr["b"].map(lambda d: DETECTOR_LABELS.get(d, d)),
+            "TPR difference, points [95% CI]": [
+                f"{100*d:+.1f} [{100*lo:+.1f}, {100*hi:+.1f}]"
+                for d, lo, hi in pr[["diff", "ci_low", "ci_high"]].to_numpy()],
+            "p (two-sided, bootstrap)": pr["p_two_sided"].map(
+                lambda p: f"<{1 / cfg['eval']['n_bootstrap']:.3f}" if p == 0 else f"{p:.3f}"),
+        })
+        extra.append("## Paired comparison (same resampled AI test texts, each detector at its "
+                     "own calibrated threshold)\n\n" + pr_t.to_markdown(index=False))
+    diag = m_all[diag_mask] if not isinstance(diag_mask, bool) else m_all.iloc[0:0]
+    if len(diag):
+        d_t = pd.DataFrame({
+            "Held-out family": diag["held_out"], "Diagnostic": diag["detector"],
+            "TPR@1%FPR %": (100 * diag["tpr"]).round(1), "AUROC": diag["auroc"].round(3),
+            "Test FPR %": (100 * diag["fpr"]).round(2)})
+        extra.append("## Diagnostics (not detectors of interest)\n\n"
+                     + d_t.to_markdown(index=False))
+    cv_path = res_dir / "logreg_cv.csv"
+    if cv_path.exists() and cv_path.stat().st_size > 1:
+        cv = pd.read_csv(cv_path).pivot(index="C", columns="fold", values="cv_auroc")
+        extra.append("## Logistic regression: inner group-CV AUROC per C (training rows only)\n\n"
+                     + cv.round(4).to_markdown())
+    if extra:
+        (res_dir / "supplementary.md").write_text(
+            "# Supplementary tables\n\n" + "\n\n".join(extra) + "\n", encoding="utf-8")
 
     paths = tpr_bar_chart(m, res_dir / "tpr_at_1pct_fpr",
                           title=f"Detection of each held-out family at 1% FPR "

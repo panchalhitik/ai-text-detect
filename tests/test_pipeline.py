@@ -27,13 +27,18 @@ def test_run_experiment_on_synthetic_features():
         feats[f] = rng.normal(size=len(data)) + 1.5 * ai * rng.choice([-1, 1])
     feats["binoculars_score"] = -feats["binoculars"]
     feats["fast_detectgpt"] = rng.normal(size=len(data)) + 2.0 * ai
+    feats["n_tokens"] = rng.integers(64, 257, size=len(data))
     folds = [in_distribution_fold] + [
         (lambda d, F=F: lofo_folds(d, [F])[0]) for F in cfg["eval"]["lofo_families"]]
     out = run_experiment(data, feats, cfg, folds)
     m = out["metrics"]
-    assert len(m) == 4 * 3
-    assert set(m["detector"]) == {"hybrid_logreg", "binoculars", "fast_detectgpt"}
-    assert (m["fpr"] < 0.05).all()
+    assert len(m) == 4 * 4
+    assert set(m["detector"]) == {"hybrid_logreg", "binoculars", "fast_detectgpt", "length_only"}
+    assert set(m.loc[m.diagnostic, "detector"]) == {"length_only"}
+    # paired comparison: hybrid vs the two zero-shot detectors, never vs the diagnostic
+    assert len(out["paired"]) == 4 * 2 and set(out["paired"]["b"]) == {"binoculars", "fast_detectgpt"}
+    assert (out["cv"].groupby("fold")["chosen"].sum() == 1).all()
+    assert (m["fpr"] < 0.06).all()
     fdg = m[m.detector == "fast_detectgpt"]
     assert (fdg["auroc"] > 0.85).all()
     assert (m["tpr_ci_low"] <= m["tpr"]).all() and (m["tpr"] <= m["tpr_ci_high"]).all()

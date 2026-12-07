@@ -42,15 +42,22 @@ eval:
   n_bootstrap: 1000
   lofo_families: [GPT, Llama, Mistral, MPT, Cohere]
   lofo_test_pool: [calib, test]
+  paired_reference: hybrid_logreg    # paired bootstrap: hybrid vs each zero-shot detector
   detectors:
     hybrid_logreg:
       type: logreg
       features: [mean_logp, mean_logrank, mean_entropy, burstiness, binoculars]
       class_weight: balanced
-      Cs: [0.01, 0.1, 1.0, 10.0, 100.0]
+      Cs: [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]   # chosen by inner group CV only
     binoculars:
       type: score
       column: binoculars_score
     fast_detectgpt:
       type: score
       column: fast_detectgpt
+    # Diagnostic only (not a detector of interest): how far does text length alone get?
+    length_only:
+      type: score
+      column: n_tokens
+      sign: -1                        # AI texts are shorter on average in this subset
+      diagnostic: true
