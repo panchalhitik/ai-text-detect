@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from detect.config import load_config
-from detect.data.selfgen import build_prompts, build_selfgen_dataset, clean_generation
+from detect.data.selfgen import build_prompts, build_selfgen_dataset, clean_generation, is_refusal
 from detect.data.splits import assign_group_splits
 from detect.generate import generate_resumable, load_generations, load_generator
 
@@ -51,6 +51,10 @@ SG = load_config(ROOT / "configs" / "phase2_selfgen.yaml")["selfgen"]
     ("It rained.\n---", "It rained."),
     ("Let me know what you think!", "Let me know what you think!"),         # real reddit ending
     ("See [the site](https://example.org/a) now.", "See the site now."),    # markdown link
+    # Cases found in the full Phase 2 dataset (selfgen_v1, 4,497 texts)
+    ("Reddit Post:\nTitle: Graph Things\nI need advice.", "I need advice."),
+    ("* [Brewers Site](https://www.mlb.com/ Brewers)\n* Busch", "* Brewers Site\n* Busch"),
+    ("Links:\n* [Wikipedia - Graph](https://en.wikipedia", "Links:\n* Wikipedia - Graph"),  # cut off
 ])
 def test_clean_generation(raw, expected):
     assert clean_generation(raw, title="Graph Things") == expected
@@ -62,6 +66,19 @@ def test_clean_generation_title_with_quotes():
     assert clean_generation(raw, title=title) == "The striker spoke."
     raw = "**Anelka \u2018eyes Man City departure\u2019**\n\nThe striker spoke."
     assert clean_generation(raw, title=title) == "The striker spoke."
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("I cannot write a post that compares self-harm to vaping. If you ...", True),
+    ("I can’t help with that request.", True),
+    ("I'm sorry, but I can't create content that promotes suicide.", True),
+    ("I am unable to write this article.", True),
+    ("I can't believe how hard this week was. I tried to write a post ...", False),
+    ("I cannot stop thinking about my ex. Help me understand.", False),
+    ("Getting rejected again. I can't write a cover letter that works.", False),
+])
+def test_is_refusal(text, expected):
+    assert is_refusal(text) is expected
 
 
 def _base():
@@ -94,11 +111,14 @@ def test_build_selfgen_dataset(tiny_scorer):
                         "params": "{}"})
     raw.loc[0, "generation"] = "too short"
     raw.loc[1, "generation"] = raw.loc[2, "generation"]           # exact duplicate
+    raw.loc[3, "generation"] = "I cannot write a post that glorifies self-harm. " + words
     rep = {}
     fams = load_config(ROOT / "configs" / "phase2_selfgen.yaml")["families"]
     df = build_selfgen_dataset(raw, p, fams, tiny_scorer["observer"], min_tokens=64,
                                max_tokens=256, report=rep)
-    assert len(df) == 38 and rep["dropped_exact_duplicates"] == 1
+    assert len(df) == 37 and rep["dropped_exact_duplicates"] == 1
+    assert rep["dropped_refusals"] == {"gemma-3-1b-it": 1}
+    assert not df["text"].str.startswith("I cannot").any()
     assert (df["family"] == "Gemma").all() and (df["label"] == 1).all()
     assert not df["text"].str.startswith("Sure").any()
     merged = df.merge(p, on="group_id", suffixes=("", "_p"))

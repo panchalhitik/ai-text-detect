@@ -78,9 +78,23 @@ _OUTRO = re.compile(
     r"|if you(?:['’]d| would) like me to|i hope this (?:helps|meets)|feel free to ask"
     r"|\b(?:tweak|adjust|expand on|elaborate on|refine) (?:this|it|any|the)\b", re.I)
 _NOTE = re.compile(r"^\s*\(?note:", re.I)
-_MD_LINK = re.compile(r"\[([^\]\n]+)\]\((?:https?://|www\.)[^)\s]*\)")
+# [text](url), also with a space in the url or cut off at max_new_tokens before the ")"
+_MD_LINK = re.compile(r"\[([^\]\n]+)\]\((?:https?://|www\.)[^)\n]*(?:\)|$)", re.M)
 _TITLE_LINE = re.compile(r"^\s*(\*\*)?\s*(title|headline|subject)\s*:[^\n]*\n", re.I)
-_LABEL_LINE = re.compile(r"^\s*(\*\*)?\s*(abstract|article|post|body)\s*:?\s*(\*\*)?\s*\n", re.I)
+_LABEL_LINE = re.compile(
+    r"^\s*(\*\*)?\s*(?:(?:reddit|news|wikipedia(?:-style)?)\s+)?(abstract|article|post|body|text)"
+    r"\s*:?\s*(\*\*)?\s*\n", re.I)
+# A refusal opens the text with "I cannot / can't / am unable to / I'm sorry, but" followed,
+# within the first sentence, by a verb about doing the task.
+_REFUSAL = re.compile(
+    r"^\s*(?:I['’]m sorry|I am sorry|sorry)?[,.]?\s*(?:but\s+)?"
+    r"I\s+(?:cannot|can['’]t|can not|won['’]t|am unable to|['’]m unable to|am not able to)"
+    r"\s+(?:help|assist|write|create|provide|generate|fulfil+|comply|produce)\b", re.I)
+
+
+def is_refusal(text: str) -> bool:
+    """True if a (cleaned) generation is the model declining the request."""
+    return bool(_REFUSAL.match(text))
 _MD_HEADER = re.compile(r"^\s*#{1,6}\s+[^\n]*\n", re.M)
 _BOLD = re.compile(r"\*\*(.+?)\*\*", re.S)
 _ITALIC = re.compile(r"(?<![\w*])\*(?![\s*])([^*\n]+?)(?<!\s)\*(?![\w*])")
@@ -147,6 +161,9 @@ def build_selfgen_dataset(raw: pd.DataFrame, prompts: pd.DataFrame, families: di
     rep = report if report is not None else {}
     rep["raw"] = df.groupby("model").size().to_dict()
     df = df[df["text"].str.len() > 0]
+    refused = df["text"].map(is_refusal).astype(bool)
+    rep["dropped_refusals"] = df[refused].groupby("model").size().to_dict()
+    df = df[~refused]
     n0 = len(df)
     df = df.drop_duplicates("text")
     rep["dropped_exact_duplicates"] = n0 - len(df)
