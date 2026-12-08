@@ -1,0 +1,213 @@
+{
+  "environment": {
+    "time_utc": "2026-12-08T17:55:30+00:00",
+    "python": "3.13.5",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "packages": {
+      "torch": "2.15.0+cpu",
+      "transformers": "5.27.0",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "pyarrow": "26.0.1",
+      "scikit-learn": "1.9.1",
+      "matplotlib": "3.11.2",
+      "pyyaml": "6.0.4"
+    },
+    "git_commit": "520123114309166cb3aa3e5aeccf49602d0c637a"
+  },
+  "config": {
+    "scorer": {
+      "name": "qwen3-1.7b",
+      "observer": "Qwen/Qwen3-1.7B-Base",
+      "performer": "Qwen/Qwen3-1.7B",
+      "dtype": "float16",
+      "attn_implementation": "sdpa",
+      "batch_size": 16,
+      "stat_chunk": 4,
+      "shard_size": 512,
+      "cache_dtype": "float32"
+    },
+    "name": "phase2_selfgen",
+    "seed": 42,
+    "paths": {
+      "data_dir": "./data",
+      "raid_cache": "./data/raw/raid",
+      "dataset": "./data/datasets/selfgen_v1.parquet",
+      "features_dir": "./data/features_selfgen",
+      "results_dir": "results/phase2",
+      "base_dataset": "./data/datasets/raid_chat_midterm.parquet",
+      "selfgen_prompts": "./data/selfgen/prompts.parquet",
+      "selfgen_raw": "./data/selfgen/raw",
+      "datasets": [
+        "./data/datasets/raid_chat_midterm.parquet",
+        "./data/datasets/selfgen_v1.parquet"
+      ],
+      "feature_dirs": [
+        "./data/features/qwen3-1.7b",
+        "./data/features_selfgen/qwen3-1.7b"
+      ]
+    },
+    "data": {
+      "max_tokens": 256,
+      "min_tokens": 64,
+      "tokenizer": "Qwen/Qwen3-1.7B-Base",
+      "split": {
+        "fractions": {
+          "train": 0.6,
+          "calib": 0.2,
+          "test": 0.2
+        },
+        "stratify": "domain"
+      },
+      "raid": {
+        "url": "https://dataset.raid-bench.xyz/train_none.csv",
+        "domains": [
+          "news",
+          "wiki",
+          "abstracts",
+          "reddit"
+        ],
+        "models": [
+          "chatgpt",
+          "gpt4",
+          "llama-chat",
+          "mistral-chat",
+          "mpt-chat",
+          "cohere-chat"
+        ],
+        "decoding": "sampling",
+        "repetition_penalty": "no",
+        "attack": "none",
+        "n_per_model": 1000,
+        "n_human": 6000
+      }
+    },
+    "families": {
+      "GPT": [
+        "gpt2",
+        "gpt3",
+        "chatgpt",
+        "gpt4"
+      ],
+      "Mistral": [
+        "mistral",
+        "mistral-chat"
+      ],
+      "MPT": [
+        "mpt",
+        "mpt-chat"
+      ],
+      "Cohere": [
+        "cohere",
+        "cohere-chat"
+      ],
+      "Llama": [
+        "llama-chat",
+        "llama-3.2-3b-instruct"
+      ],
+      "Qwen": [
+        "qwen3-4b"
+      ],
+      "Gemma": [
+        "gemma-3-1b-it"
+      ]
+    },
+    "eval": {
+      "target_fpr": 0.01,
+      "n_bootstrap": 1000,
+      "lofo_families": [
+        "GPT",
+        "Llama",
+        "Mistral",
+        "MPT",
+        "Cohere",
+        "Qwen",
+        "Gemma"
+      ],
+      "lofo_test_pool": [
+        "calib",
+        "test"
+      ],
+      "paired_reference": "hybrid_logreg",
+      "detectors": {
+        "hybrid_logreg": {
+          "type": "logreg",
+          "features": [
+            "mean_logp",
+            "mean_logrank",
+            "mean_entropy",
+            "burstiness",
+            "binoculars"
+          ],
+          "class_weight": "balanced",
+          "Cs": [
+            0.01,
+            0.1,
+            1.0,
+            10.0,
+            100.0,
+            1000.0,
+            10000.0
+          ]
+        },
+        "binoculars": {
+          "type": "score",
+          "column": "binoculars_score"
+        },
+        "fast_detectgpt": {
+          "type": "score",
+          "column": "fast_detectgpt"
+        },
+        "length_only": {
+          "type": "score",
+          "column": "n_tokens",
+          "sign": -1,
+          "diagnostic": true
+        }
+      }
+    },
+    "selfgen": {
+      "n_prompts": 1500,
+      "seed": 7,
+      "min_words": 100,
+      "max_words": 300,
+      "templates": {
+        "news": "Write a news article with the headline \"{title}\". About {n} words. Reply with the article text only.",
+        "wiki": "Write a Wikipedia-style article about \"{title}\". About {n} words. Reply with the article text only.",
+        "abstracts": "Write the abstract of the academic paper titled \"{title}\". About {n} words. Reply with the abstract text only.",
+        "reddit": "Write a Reddit post titled \"{title}\". About {n} words. Reply with the post text only."
+      },
+      "sampling": {
+        "t_min": 0.7,
+        "t_max": 1.0,
+        "top_p": 0.95,
+        "max_new_tokens": 360
+      },
+      "shard_size": 200,
+      "generators": {
+        "llama-3.2-3b-instruct": {
+          "hf_id": "meta-llama/Llama-3.2-3B-Instruct",
+          "dtype": "float16",
+          "batch_size": 16
+        },
+        "qwen3-4b": {
+          "hf_id": "Qwen/Qwen3-4B",
+          "dtype": "float16",
+          "batch_size": 16,
+          "disable_thinking": true
+        },
+        "gemma-3-1b-it": {
+          "hf_id": "google/gemma-3-1b-it",
+          "dtype": "float32",
+          "batch_size": 32
+        }
+      }
+    },
+    "_config_path": "C:\\Users\\panch\\Downloads\\Projects\\ai-text-detect\\configs\\phase2_selfgen.yaml"
+  },
+  "config_fingerprint": "d304ab528063",
+  "features_dir": "data\\features\\qwen3-1.7b, data\\features_selfgen\\qwen3-1.7b",
+  "n_texts_evaluated": 16494,
+  "n_texts_in_dataset": 16494,
+  "missing_features": 0
+}
