@@ -1,0 +1,64 @@
+# Phase 2: self-generated texts from 2025-era small chat models + RAID chat models.
+# Generation and extraction write to Drive (DATA_DIR); evaluation combines both datasets.
+_base_:
+  - midterm_raid_qwen3.yaml
+
+name: phase2_selfgen
+
+paths:
+  base_dataset: ${DATA_DIR}/datasets/raid_chat_midterm.parquet   # prompts come from its humans
+  selfgen_prompts: ${DATA_DIR}/selfgen/prompts.parquet
+  selfgen_raw: ${DATA_DIR}/selfgen/raw                            # one folder per generator
+  dataset: ${DATA_DIR}/datasets/selfgen_v1.parquet                # what scripts/extract.py reads
+  features_dir: ${DATA_DIR}/features_selfgen
+  # Evaluation: all datasets and their feature folders (same scorer)
+  datasets:
+    - ${DATA_DIR}/datasets/raid_chat_midterm.parquet
+    - ${DATA_DIR}/datasets/selfgen_v1.parquet
+  feature_dirs:
+    - ${DATA_DIR}/features/qwen3-1.7b
+    - ${DATA_DIR}/features_selfgen/qwen3-1.7b
+  results_dir: results/phase2
+
+selfgen:
+  n_prompts: 1500           # same 1,500 human titles for every generator (375 per domain)
+  seed: 7
+  min_words: 100
+  max_words: 300
+  templates:
+    news: 'Write a news article with the headline "{title}". About {n} words. Reply with the article text only.'
+    wiki: 'Write a Wikipedia-style article about "{title}". About {n} words. Reply with the article text only.'
+    abstracts: 'Write the abstract of the academic paper titled "{title}". About {n} words. Reply with the abstract text only.'
+    reddit: 'Write a Reddit post titled "{title}". About {n} words. Reply with the post text only.'
+  sampling:
+    t_min: 0.7
+    t_max: 1.0
+    top_p: 0.95
+    max_new_tokens: 360     # > 256 scorer tokens after cleaning; texts are truncated to 256 anyway
+  shard_size: 200
+  generators:
+    llama-3.2-3b-instruct:
+      hf_id: meta-llama/Llama-3.2-3B-Instruct     # gated: accept the license on HF
+      dtype: float16
+      batch_size: 16
+    qwen3-4b:
+      hf_id: Qwen/Qwen3-4B      # not 1.7B: Qwen3-1.7B is the scorer's performer
+      dtype: float16
+      batch_size: 16
+      disable_thinking: true
+    gemma-3-1b-it:
+      hf_id: google/gemma-3-1b-it               # gated: accept the license on HF
+      dtype: float32            # Gemma is known to overflow in fp16; 1B fits in fp32
+      batch_size: 32
+
+families:
+  GPT: [gpt2, gpt3, chatgpt, gpt4]
+  Mistral: [mistral, mistral-chat]
+  MPT: [mpt, mpt-chat]
+  Cohere: [cohere, cohere-chat]
+  Llama: [llama-chat, llama-3.2-3b-instruct]
+  Qwen: [qwen3-4b]
+  Gemma: [gemma-3-1b-it]
+
+eval:
+  lofo_families: [GPT, Llama, Mistral, MPT, Cohere, Qwen, Gemma]

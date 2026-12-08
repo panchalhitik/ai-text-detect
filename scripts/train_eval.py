@@ -32,9 +32,23 @@ def main() -> None:
 
     cfg = load_config(args.config, parse_overrides(args.set))
     set_seed(cfg["seed"])
-    data = validate(pd.read_parquet(cfg["paths"]["dataset"]), require_split=True)
-    feat_dir = Path(args.features or Path(cfg["paths"]["features_dir"]) / cfg["scorer"]["name"])
-    feats = load_features(feat_dir)
+    # One or several datasets (e.g. RAID + self-generated), each with its own feature folder
+    paths = cfg["paths"]
+    dataset_paths = paths.get("datasets") or [paths["dataset"]]
+    data = validate(pd.concat([pd.read_parquet(p) for p in dataset_paths], ignore_index=True),
+                    require_split=True)
+    if args.features:
+        feat_dirs = [Path(args.features)]
+    else:
+        feat_dirs = [Path(p) for p in paths.get("feature_dirs")
+                     or [Path(paths["features_dir"]) / cfg["scorer"]["name"]]]
+    feats = pd.concat([load_features(d) for d in feat_dirs], ignore_index=True)
+    if feats["uid"].duplicated().any():
+        raise SystemExit("The same text appears in several feature folders")
+    feat_dir = ", ".join(map(str, feat_dirs))
+    # Splits must agree per group across datasets (self-generated texts inherit RAID's split)
+    if (data.groupby("group_id")["split"].nunique() > 1).any():
+        raise SystemExit("A group_id has different splits in different datasets")
     missing = set(data["uid"]) - set(feats["uid"])
     if missing and not args.allow_missing:
         raise SystemExit(f"{len(missing)} of {len(data)} texts have no features in {feat_dir}. "

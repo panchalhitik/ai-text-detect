@@ -19,7 +19,7 @@ COLAB_SETUP = r'''
 # --- Settings -------------------------------------------------------------------
 REPO_URL = "https://github.com/panchalhitik/ai-text-detect.git"   # <- set once
 BRANCH = "main"
-CONFIG = "configs/midterm_raid_qwen3.yaml"
+CONFIG = "__CONFIG__"
 
 import os, subprocess
 from google.colab import drive, userdata
@@ -78,7 +78,7 @@ import torch
 free, total = torch.cuda.mem_get_info()
 print(f"GPU: {torch.cuda.get_device_name(0)} | free VRAM {free/2**30:.1f} / {total/2**30:.1f} GiB")
 """),
-    ("code", COLAB_SETUP),
+    ("code", COLAB_SETUP.replace("__CONFIG__", "configs/midterm_raid_qwen3.yaml")),
     ("code", """
 import pandas as pd
 from detect.config import load_config
@@ -153,8 +153,87 @@ display(Image(res / "tpr_at_1pct_fpr.png"))
 """),
 ])
 
+colab01 = nb([
+    ("markdown", """
+# 01 - Self-generated texts (Phase 2) on a T4, resumable
+
+Generates one text per prompt with Llama 3.2 3B Instruct, Qwen3 4B and Gemma 3 1B IT from
+the titles of 1,500 human texts of the RAID subset, cleans them, and extracts the scorer
+features. **If the session disconnects, run all cells again (skip the timing cell): finished
+shards are skipped.**
+
+Needs: `HF_TOKEN` in Colab Secrets (with access to the gated Llama and Gemma repos),
+`GITHUB_TOKEN`, and `MyDrive/ai-text-detect/datasets/raid_chat_midterm.parquet`.
+"""),
+    ("code", """
+!nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv
+"""),
+    ("code", COLAB_SETUP.replace("__CONFIG__", "configs/phase2_selfgen.yaml")),
+    ("code", """
+# Can this token download every generator? (gated repos need an accepted license)
+import json
+from pathlib import Path
+from huggingface_hub import hf_hub_download
+from detect.config import load_config
+cfg = load_config(CONFIG)
+raw = Path(cfg["paths"]["selfgen_raw"])
+for name, g in cfg["selfgen"]["generators"].items():
+    try:
+        hf_hub_download(g["hf_id"], "config.json", token=os.environ.get("HF_TOKEN"))
+        print(f"OK       {name:24s} {g['hf_id']}")
+    except Exception as e:
+        print(f"NO ACCESS {name:24s} {g['hf_id']}  ({type(e).__name__})")
+"""),
+    ("markdown", """
+## 1. Timing run: 64 prompts per generator
+Writes to separate `*_limit64` folders. Check the ETA before the full run.
+"""),
+    ("code", """
+!python scripts/generate.py --config {CONFIG} --all --limit 64
+"""),
+    ("code", """
+n = cfg["selfgen"]["n_prompts"]
+total = 0
+for name in cfg["selfgen"]["generators"]:
+    r = json.loads((raw / f"{name}_limit64" / "timing.json").read_text())["runs"][-1]
+    eta = r["seconds"] / r["texts"] * n / 60
+    total += eta
+    print(f"{name:24s} {r['seconds']/r['texts']:.2f} s/text -> ETA {eta:.0f} min for {n} texts")
+print(f"Total generation ETA ~{total:.0f} min (+ ~10 min feature extraction)")
+"""),
+    ("markdown", "## 2. Full generation (resumable; re-run after a disconnect)"),
+    ("code", """
+!python scripts/generate.py --config {CONFIG} --all
+"""),
+    ("markdown", "## 3. Clean and filter (CPU) and look at samples"),
+    ("code", """
+!python scripts/build_selfgen.py --config {CONFIG}
+from IPython.display import Markdown, display
+display(Markdown(Path(cfg["paths"]["dataset"]).with_suffix(".samples.md").read_text()[:20000]))
+"""),
+    ("markdown", "## 4. Feature extraction for the new texts (resumable)"),
+    ("code", """
+!python scripts/extract.py --config {CONFIG}
+"""),
+    ("code", """
+# GPU budget tracking (generation + extraction recorded on Drive for this phase)
+def used(folder):
+    p = Path(folder) / "timing.json"
+    return sum(r["seconds"] for r in json.loads(p.read_text())["runs"]) if p.exists() else 0.0
+gen = sum(used(d) for d in raw.iterdir() if d.is_dir())   # includes the timing runs
+ext = used(Path(cfg["paths"]["features_dir"]) / cfg["scorer"]["name"])
+print(f"Phase 2 GPU time: generation {gen/3600:.2f} h + extraction {ext/3600:.2f} h = {(gen+ext)/3600:.2f} h")
+"""),
+    ("markdown", """
+Next, download to the laptop (same relative paths under `data/`):
+`datasets/selfgen_v1.parquet` (+ `.report.json`, `.samples.md`) and the folder
+`features_selfgen/qwen3-1.7b/`.
+"""),
+])
+
 root = Path(__file__).resolve().parents[1] / "notebooks"
-for name, obj in {"colab_02_feature_extraction.ipynb": colab02,
+for name, obj in {"colab_01_data_and_generation.ipynb": colab01,
+                  "colab_02_feature_extraction.ipynb": colab02,
                   "laptop_04_classify_and_report.ipynb": laptop04}.items():
     (root / name).write_text(json.dumps(obj, indent=1), encoding="utf-8")
     print("wrote", root / name)

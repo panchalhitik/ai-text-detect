@@ -55,6 +55,20 @@ also contains a `run_meta.json` with the resolved config and library versions.
    ```
    or run `notebooks/laptop_04_classify_and_report.ipynb`.
 
+## Phase 2: self-generated texts
+
+`configs/phase2_selfgen.yaml` adds Llama-3.2-3B-Instruct, Qwen3-4B and Gemma-3-1B-IT
+(families Llama, Qwen, Gemma). Prompts come from the titles of 1,500 human texts of the
+RAID subset; each generated text joins its human text's group and split. Qwen3-4B is used
+instead of Qwen3-1.7B because Qwen3-1.7B is the scorer's performer.
+
+1. **Colab (T4):** `notebooks/colab_01_data_and_generation.ipynb` (timing run, resumable
+   generation, cleaning, feature extraction). Needs `HF_TOKEN` with access to the gated
+   Llama and Gemma repos.
+2. **Laptop:** copy `datasets/selfgen_v1.parquet` and `features_selfgen/qwen3-1.7b/` from
+   Drive into `data/`, then run `train_eval.py` and `report.py` with
+   `--config configs/phase2_selfgen.yaml`.
+
 `configs/dev_dryrun_qwen3_0.6b.yaml` runs the same pipeline on CPU with the small
 Qwen3-0.6B pair (`scripts/extract.py ... --limit 600`) to check everything end to end;
 its outputs stay under `DATA_DIR` and are not results.
