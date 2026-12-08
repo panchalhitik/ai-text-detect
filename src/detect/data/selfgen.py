@@ -54,9 +54,31 @@ def build_prompts(base: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 # ---- Cleaning of chat outputs -------------------------------------------------------------
 _THINK = re.compile(r"<think>.*?</think>", re.S)
+_ACK = r"(?:sure|certainly|of course|absolutely|okay|ok)"
+_HERE = r"(?:here is|here['’]s|here are|below is)"
+_TASK = r"(?:article|abstract|post|story|text|version|draft|piece|response|summary|entry)"
+# A preamble is a first line that
+#   (a) starts like a chat reply, names the task and ends with a colon
+#       ("Here's an abstract for the paper "X":"),
+#   (b) is an acknowledgement directly followed by "here"/"below", ending with a colon
+#       ("Sure, here it is:"), or with . / ! if it names the task ("Sure! Here is the article."),
+#   (c) or is a bare acknowledgement ("Certainly!").
+# Genuine openers such as "Okay, so this is weird. ...", "Here's the thing." or
+# "Okay, ... Here are some questions I have:" are kept.
+_ACK_HERE = rf"{_ACK}[,!.]?\s+(?:here|below)\b"
 _PREAMBLE = re.compile(
-    r"^\s*(sure|certainly|of course|absolutely|okay|ok|here is|here's|here are|below is)\b[^\n]*"
-    r"(:|!|\.)\s*\n", re.I)
+    rf"^\s*(?:(?=[^\n]{{0,250}}\n)(?:{_ACK}|{_HERE})\b[^\n]*\b{_TASK}\b[^\n]*:"
+    rf"|(?=[^\n]{{0,150}}\n){_ACK_HERE}[^\n]*:"
+    rf"|(?=[^\n]{{0,150}}\n){_ACK_HERE}[^\n]*\b{_TASK}\b[^\n]*[.!]"
+    rf"|{_ACK}[!.]?)[ \t]*\n", re.I)
+_HRULE = re.compile(r"^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$", re.M)
+# Chat outros after the text ("Would you like me to expand on ...?")
+_OUTRO = re.compile(
+    r"would you like me to|(?:let me know|tell me) if you(?:['’]d| would) like"
+    r"|if you(?:['’]d| would) like me to|i hope this (?:helps|meets)|feel free to ask"
+    r"|\b(?:tweak|adjust|expand on|elaborate on|refine) (?:this|it|any|the)\b", re.I)
+_NOTE = re.compile(r"^\s*\(?note:", re.I)
+_MD_LINK = re.compile(r"\[([^\]\n]+)\]\((?:https?://|www\.)[^)\s]*\)")
 _TITLE_LINE = re.compile(r"^\s*(\*\*)?\s*(title|headline|subject)\s*:[^\n]*\n", re.I)
 _LABEL_LINE = re.compile(r"^\s*(\*\*)?\s*(abstract|article|post|body)\s*:?\s*(\*\*)?\s*\n", re.I)
 _MD_HEADER = re.compile(r"^\s*#{1,6}\s+[^\n]*\n", re.M)
@@ -70,15 +92,17 @@ def clean_generation(text: str, title: str | None = None) -> str:
     These are chat-formatting artifacts that never occur in the human texts; leaving them
     in would let a detector win on formatting instead of on the writing.
     """
-    t = _THINK.sub("", text).strip() + "\n"
-    for _ in range(3):           # preamble, then title line, then a label line, in any order
+    t = _THINK.sub("", text).strip()
+    t = _strip_outro(t)
+    t = _HRULE.sub("", t).strip() + "\n"
+    for _ in range(4):           # preamble, title line, label line, repeated title, any order
         before = t
-        t = _PREAMBLE.sub("", t, count=1)
+        t = _PREAMBLE.sub("", t.lstrip(), count=1)
         t = _TITLE_LINE.sub("", t, count=1)
         t = _LABEL_LINE.sub("", t, count=1)
         if title:
             first, _, rest = t.lstrip().partition("\n")
-            if first.strip(" *#\"'").lower() == title.strip().lower():
+            if _norm_title(first) == _norm_title(title):
                 t = rest
         if t == before:
             break
@@ -86,7 +110,29 @@ def clean_generation(text: str, title: str | None = None) -> str:
     t = _BOLD.sub(r"\1", t)
     t = t.replace("**", "")          # unpaired bold marker, e.g. cut off at max_new_tokens
     t = _ITALIC.sub(r"\1", t)
+    t = _MD_LINK.sub(r"\1", t)
     return normalize_whitespace(t)
+
+
+_QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
+
+
+def _norm_title(s: str) -> str:
+    s = s.translate(_QUOTES).strip(" \t*#\"'.:")
+    return re.sub(r"\s+", " ", s).lower()
+
+
+def _strip_outro(t: str) -> str:
+    """Drop a chat outro: the part after the last horizontal rule, or a last short paragraph."""
+    rules = list(_HRULE.finditer(t))
+    if rules:
+        tail = t[rules[-1].end():].strip()
+        if len(tail) <= 400 and (_OUTRO.search(tail) or _NOTE.match(tail)):
+            return t[:rules[-1].start()].rstrip()
+    head, sep, last = t.rpartition("\n")
+    if sep and len(last) <= 300 and _OUTRO.search(last):
+        return head.rstrip()
+    return t
 
 
 def build_selfgen_dataset(raw: pd.DataFrame, prompts: pd.DataFrame, families: dict,

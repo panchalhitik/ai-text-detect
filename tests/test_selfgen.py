@@ -30,9 +30,38 @@ SG = load_config(ROOT / "configs" / "phase2_selfgen.yaml")["selfgen"]
     ("Here we study graphs in detail.", "Here we study graphs in detail."),   # not a preamble
     ("**Graph Things**\n*A short subtitle here.*\nBody.", "A short subtitle here.\nBody."),
     ("Prices rose 2*3 times, a*b stays.", "Prices rose 2*3 times, a*b stays."),  # not italics
+    # Cases taken from the Phase 2 timing-run samples (Gemma / Llama / Qwen)
+    ("Here\u2019s an abstract for the paper \u201cGraph Things\u201d:\n\nAbstract\nWe study graphs.",
+     "We study graphs."),                                                    # curly apostrophe
+    ("Okay, here\u2019s the Reddit post text:\n\n---\n\n**Title: Graph Things**\n\nI need advice.",
+     "I need advice."),
+    ("Okay, so this is weird. I am 47 now and I remember it.\nMore text.",
+     "Okay, so this is weird. I am 47 now and I remember it.\nMore text."),  # real opener, kept
+    ("Sure! Here is the article.\nThe council met.", "The council met."),
+    ("Certainly!\nThe council met.", "The council met."),
+    ("Here's the thing.\nI moved out.", "Here's the thing.\nI moved out."),  # real opener, kept
+    ("Okay, first years, let's be real. Here are some questions I have:\n* Time?",
+     "Okay, first years, let's be real. Here are some questions I have:\n* Time?"),  # kept
+    ("Okay, this post is long. Sorry!\nI moved out.", "Okay, this post is long. Sorry!\nI moved out."),
+    ("The council met.\n---\nWould you like me to expand on any aspect of this article?",
+     "The council met."),                                                    # chat outro
+    ("It rained.\n---\nLet me know if you\u2019d like me to tweak this further!", "It rained."),
+    ("It rained.\n---\n(Note: Please add replies below this text)", "It rained."),
+    ("It rained.\n\nLet me know if you'd like me to adjust the tone!", "It rained."),
+    ("It rained.\n---", "It rained."),
+    ("Let me know what you think!", "Let me know what you think!"),         # real reddit ending
+    ("See [the site](https://example.org/a) now.", "See the site now."),    # markdown link
 ])
 def test_clean_generation(raw, expected):
     assert clean_generation(raw, title="Graph Things") == expected
+
+
+def test_clean_generation_title_with_quotes():
+    title = "Anelka 'eyes Man City departure'"
+    raw = "Anelka 'Eyes Man City Departure'\n\nThe striker spoke."
+    assert clean_generation(raw, title=title) == "The striker spoke."
+    raw = "**Anelka \u2018eyes Man City departure\u2019**\n\nThe striker spoke."
+    assert clean_generation(raw, title=title) == "The striker spoke."
 
 
 def _base():
