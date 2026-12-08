@@ -114,7 +114,30 @@ def _detector_score(df, fold, dcfg: dict, seed: int):
     return dcfg.get("sign", 1.0) * df[dcfg["column"]].to_numpy(dtype=float), {}
 
 
-DETECTORS = {"logreg": _detector_logreg, "score": _detector_score}
+_EXTERNAL_CACHE: dict = {}
+
+
+def _detector_external(df, fold, dcfg: dict, seed: int):
+    """Scores computed elsewhere per fold (e.g. the fine-tuned RoBERTa, trained on GPU).
+    Reads <path>/scores/*.parquet (uid, fold, seed, score); every calibration and test row
+    of the fold must have a score."""
+    from .roberta import load_scores
+    path = str(dcfg["path"])
+    if path not in _EXTERNAL_CACHE:
+        _EXTERNAL_CACHE[path] = load_scores(path)
+    s = _EXTERNAL_CACHE[path]
+    k = dcfg.get("seed", 0)
+    sub = s[(s["fold"] == fold.name) & (s["seed"] == k)].set_index("uid")["score"]
+    scores = df["uid"].map(sub).to_numpy(dtype=float)
+    missing = int(np.isnan(scores[fold.calib | fold.test]).sum())
+    if missing:
+        raise ValueError(f"{missing} calibration/test texts of {fold.name} have no score "
+                         f"(seed {k}) in {path}")
+    return scores, {}
+
+
+DETECTORS = {"logreg": _detector_logreg, "score": _detector_score,
+             "external": _detector_external}
 
 
 def paired_tpr_difference(y: np.ndarray, s_a: np.ndarray, thr_a: float, s_b: np.ndarray,

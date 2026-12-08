@@ -231,9 +231,91 @@ Next, download to the laptop (same relative paths under `data/`):
 """),
 ])
 
+colab03 = nb([
+    ("markdown", """
+# 03 - Fine-tuned RoBERTa baseline (Phase 3) on a T4, resumable
+
+Fine-tunes `roberta-base` once per fold (in-distribution + 7 held-out families) on the same
+training splits as the hybrid detector and writes its scores for the calibration and test
+texts to Drive. **If the session disconnects, run the setup cell and the full-run cell
+again: finished folds are skipped.**
+
+Needs: `GITHUB_TOKEN` in Colab Secrets and, on Drive, `MyDrive/ai-text-detect/datasets/`
+with `raid_chat_midterm.parquet` and `selfgen_v1.parquet` (already there from Phases 1-2).
+"""),
+    ("code", """
+!nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv
+"""),
+    ("code", COLAB_SETUP.replace("__CONFIG__", "configs/phase3_roberta.yaml")),
+    ("code", """
+# Training / validation / scored texts per fold (no GPU needed)
+!python scripts/train_roberta.py --config {CONFIG} --plan
+"""),
+    ("markdown", """
+## 1. Timing run: in-distribution fold, 800 training texts, 1 epoch
+Writes to a separate `roberta/_timing` folder. Check the ETA below before the full run.
+"""),
+    ("code", """
+TIMING = os.environ["DATA_DIR"] + "/roberta/_timing"
+!python scripts/train_roberta.py --config {CONFIG} --folds in_distribution --set roberta.max_train_texts=800 roberta.epochs=1 --out {TIMING}
+"""),
+    ("code", """
+import json
+from pathlib import Path
+import pandas as pd
+from detect.config import load_config
+from detect.roberta import fold_plan
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("train_roberta", "scripts/train_roberta.py")
+tr = importlib.util.module_from_spec(spec); spec.loader.exec_module(tr)
+
+cfg = load_config(CONFIG)
+rc = cfg["roberta"]
+m = json.loads(Path(TIMING, "scores", "in_distribution_seed0.json").read_text())
+n_tr = sum(m["n_train"].values()); n_val = sum(m["n_val"].values())
+n_ep = len(m["val_auroc_per_epoch"])
+t_score = (m["score_seconds"] + m["val_seconds"]) / (m["n_scored"] + n_val * n_ep)  # s/text
+t_train = (m["train_seconds"] - m["val_seconds"]) / (n_tr * n_ep)  # s per training text-epoch
+data = pd.concat([pd.read_parquet(p) for p in cfg["paths"]["datasets"]], ignore_index=True)
+total = 0.0
+for f in tr.build_folds(data, cfg):
+    p = fold_plan(data, f, rc, 0)
+    total += (p["train"].sum() * rc["epochs"] * t_train
+              + (p["val"].sum() * rc["epochs"] + p["score"].sum()) * t_score + 60)  # +load
+n_seeds = len(rc.get("seeds", [0]))
+print(f"{t_train*1000:.1f} ms per training text, {t_score*1000:.1f} ms per scored text")
+print(f"ETA full run: {total/60:.0f} min per seed x {n_seeds} seed(s) = {total*n_seeds/3600:.2f} h")
+"""),
+    ("markdown", "## 2. Full run (resumable; re-run this cell after a disconnect)"),
+    ("code", """
+!python scripts/train_roberta.py --config {CONFIG}
+"""),
+    ("code", """
+# GPU budget tracking for Phase 3 (timing run + full run)
+total = 0.0
+for d in Path(os.environ["DATA_DIR"], "roberta").glob("*"):
+    p = d / "timing.json"
+    if p.exists():
+        s = sum(r["seconds"] for r in json.loads(p.read_text())["runs"])
+        total += s
+        print(f"{d.name}: {s/60:.1f} min")
+print(f"Phase 3 GPU time: {total/3600:.2f} h")
+for f in sorted(Path(cfg["paths"]["roberta_dir"], "scores").glob("*.json")):
+    m = json.loads(f.read_text())
+    print(f"{m['fold']:16s} seed {m['seed']}: best epoch {m['best_epoch']}, "
+          f"val AUROC {', '.join(f'{a:.4f}' for a in m['val_auroc_per_epoch'])}")
+"""),
+    ("markdown", """
+Next, download the folder `MyDrive/ai-text-detect/roberta/roberta-base/` to the laptop as
+`data/roberta/roberta-base/` (it holds `manifest.json`, `timing.json`, `run_meta.json` and
+`scores/`), then run `train_eval.py` and `report.py` with `--config configs/phase3_roberta.yaml`.
+"""),
+])
+
 root = Path(__file__).resolve().parents[1] / "notebooks"
 for name, obj in {"colab_01_data_and_generation.ipynb": colab01,
                   "colab_02_feature_extraction.ipynb": colab02,
+                  "colab_03_roberta.ipynb": colab03,
                   "laptop_04_classify_and_report.ipynb": laptop04}.items():
     (root / name).write_text(json.dumps(obj, indent=1), encoding="utf-8")
     print("wrote", root / name)

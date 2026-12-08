@@ -21,6 +21,7 @@ DETECTOR_LABELS = {
     "hybrid_logreg": "Hybrid (5 features + LR)",
     "binoculars": "Binoculars",
     "fast_detectgpt": "Fast-DetectGPT",
+    "roberta": "RoBERTa (fine-tuned)",
 }
 
 

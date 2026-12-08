@@ -69,6 +69,18 @@ instead of Qwen3-1.7B because Qwen3-1.7B is the scorer's performer.
    Drive into `data/`, then run `train_eval.py` and `report.py` with
    `--config configs/phase2_selfgen.yaml`.
 
+## Phase 3: fine-tuned RoBERTa baseline
+
+`configs/phase3_roberta.yaml` fine-tunes `roberta-base` (256 tokens, fp16, lr 2e-5, up to
+2 epochs with the epoch chosen on in-family validation, at most 8,000 training texts per
+fold) on the same folds as the hybrid. Its scores go through the same threshold rule as a
+detector of type `external`.
+
+1. **Colab (T4):** `notebooks/colab_03_roberta.ipynb` (plan, timing run, resumable full
+   run). Writes `MyDrive/ai-text-detect/roberta/roberta-base/scores/`.
+2. **Laptop:** copy that folder to `data/roberta/roberta-base/`, then run `train_eval.py`
+   and `report.py` with `--config configs/phase3_roberta.yaml`.
+
 `configs/dev_dryrun_qwen3_0.6b.yaml` runs the same pipeline on CPU with the small
 Qwen3-0.6B pair (`scripts/extract.py ... --limit 600`) to check everything end to end;
 its outputs stay under `DATA_DIR` and are not results.

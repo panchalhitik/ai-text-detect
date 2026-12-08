@@ -1,0 +1,34 @@
+# Phase 3: fine-tuned roberta-base baseline on the same folds as Phase 2 (7 families).
+# Training/scoring runs on a Colab T4 (notebooks/colab_03_roberta.ipynb -> scores on Drive);
+# evaluation on the laptop adds RoBERTa as a fourth detector with the same threshold rule.
+_base_:
+  - phase2_selfgen.yaml
+
+name: phase3_roberta
+
+paths:
+  roberta_dir: ${DATA_DIR}/roberta/roberta-base     # scores/<fold>_seed<k>.parquet
+  results_dir: results/phase3
+
+roberta:
+  model: roberta-base
+  max_length: 256             # RoBERTa tokens (spec)
+  epochs: 2                   # spec: 1-2; the better epoch is chosen on in-family validation
+  lr: 2.0e-5
+  batch_size: 16
+  eval_batch_size: 128
+  weight_decay: 0.01
+  warmup_ratio: 0.06
+  max_grad_norm: 1.0
+  fp16: true                  # GPU only
+  max_train_texts: 8000       # spec: at most about 8k training texts per fold
+  val_fraction: 0.1           # of the training *groups*; held-out family never used
+  class_weight: balanced
+  seeds: [0]
+
+eval:
+  detectors:
+    roberta:
+      type: external
+      path: ${DATA_DIR}/roberta/roberta-base
+      seed: 0
