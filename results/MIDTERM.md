@@ -6,6 +6,11 @@ tables are in [`midterm/results_table.md`](midterm/results_table.md),
 [`midterm/supplementary.md`](midterm/supplementary.md) and
 [`midterm/tpr_by_generator.md`](midterm/tpr_by_generator.md).
 
+*Provenance note:* because of a `.gitignore` rule (`data/`), commit `21ad4bc` did not contain
+the package folder `src/detect/data/` (schema, splits, cleaning, RAID loader). Those files
+were added unchanged in commit `c9ecd14`; to reproduce these results, use `c9ecd14` or later
+with the midterm config. The numbers were reproduced exactly after that commit.
+
 ![TPR at 1% FPR per held-out family](midterm/tpr_at_1pct_fpr.png)
 
 ## Setup in one paragraph
