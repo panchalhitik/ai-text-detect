@@ -32,3 +32,21 @@ eval:
       type: external
       path: ${DATA_DIR}/roberta/roberta-base
       seed: 0
+    # Seeds 1-2 (trained afterwards with --seeds 1 2) only show run-to-run spread; seed 0
+    # stays the main RoBERTa run, so the paired comparison and Bonferroni count are unchanged.
+    roberta_seed1:
+      type: external
+      path: ${DATA_DIR}/roberta/roberta-base
+      seed: 1
+      diagnostic: true
+    # Shortcut check: a plain supervised surface classifier on the same folds. If it comes
+    # close to RoBERTa, the texts are separable on surface form (vocabulary, style).
+    char_ngram:
+      type: ngram
+      analyzer: char
+      ngram_range: [1, 4]
+      max_features: 200000
+      C: 10.0
+      diagnostic: true
+    # roberta_seed2 (same block, seed: 2) is added once lofo_Gemma_seed2 is trained; the
+    # Colab run was cut off by the daily GPU limit after 7 of its 8 folds.

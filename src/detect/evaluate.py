@@ -136,8 +136,31 @@ def _detector_external(df, fold, dcfg: dict, seed: int):
     return scores, {}
 
 
+def _detector_ngram(df, fold, dcfg: dict, seed: int):
+    """Supervised surface baseline: TF-IDF n-grams + logistic regression, fitted on the
+    fold's training rows only (vocabulary included). Used as a diagnostic: how far a plain
+    text classifier gets on the same folds, i.e. how separable the texts are on surface form.
+    C is fixed (no tuning) to keep it a cheap reference point."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    text = df["text"]
+    tr = fold.train
+    vec = TfidfVectorizer(analyzer=dcfg.get("analyzer", "char"),
+                          ngram_range=tuple(dcfg.get("ngram_range", (1, 4))),
+                          max_features=int(dcfg.get("max_features", 200_000)),
+                          sublinear_tf=True, lowercase=bool(dcfg.get("lowercase", False)))
+    X_tr = vec.fit_transform(text[tr])
+    model = LogisticRegression(C=float(dcfg.get("C", 10.0)), max_iter=2000,
+                               class_weight=dcfg.get("class_weight", "balanced"),
+                               random_state=seed).fit(X_tr, df["label"].to_numpy()[tr])
+    scores = np.full(len(df), np.nan)
+    use = fold.train | fold.calib | fold.test
+    scores[use] = model.decision_function(vec.transform(text[use]))
+    return scores, {"C": float(dcfg.get("C", 10.0))}
+
+
 DETECTORS = {"logreg": _detector_logreg, "score": _detector_score,
-             "external": _detector_external}
+             "external": _detector_external, "ngram": _detector_ngram}
 
 
 def paired_tpr_difference(y: np.ndarray, s_a: np.ndarray, thr_a: float, s_b: np.ndarray,

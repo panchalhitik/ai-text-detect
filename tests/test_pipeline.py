@@ -46,3 +46,22 @@ def test_run_experiment_on_synthetic_features():
     # per-generator breakdown inside the GPT fold covers both GPT models
     gpt = out["by_model"][(out["by_model"].fold == "lofo_GPT") & (out["by_model"].detector == "binoculars")]
     assert set(gpt["model"]) == {"chatgpt", "gpt4"}
+
+
+def test_ngram_detector_fits_on_training_rows_only():
+    """The n-gram diagnostic learns its vocabulary from training rows only: a token that
+    appears only in held-out AI texts cannot help it."""
+    from detect.evaluate import _detector_ngram
+    data = assign_group_splits(synthetic(400), seed=0).reset_index(drop=True)
+    fold = lofo_folds(data, ["GPT"])[0]
+    gpt = (data["family"] == "GPT").to_numpy()
+    data.loc[gpt, "text"] = "zzqx " + data.loc[gpt, "text"]   # marker only in held-out family
+    scores, info = _detector_ngram(data, fold, {"analyzer": "word", "ngram_range": [1, 1]}, 0)
+    assert np.isfinite(scores[fold.calib | fold.test]).all()
+    assert info["C"] == 10.0
+    # same scores as without the marker: "zzqx" is not in the training vocabulary
+    data2 = data.copy()
+    data2.loc[gpt, "text"] = data2.loc[gpt, "text"].str.replace("zzqx ", "", regex=False)
+    scores2, _ = _detector_ngram(data2, fold, {"analyzer": "word", "ngram_range": [1, 1]}, 0)
+    m = fold.calib | fold.test
+    assert np.allclose(scores[m], scores2[m])

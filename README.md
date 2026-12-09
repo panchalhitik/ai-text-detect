@@ -81,6 +81,9 @@ detector of type `external`.
 2. **Laptop:** copy that folder to `data/roberta/roberta-base/`, then run `train_eval.py`
    and `report.py` with `--config configs/phase3_roberta.yaml`.
 
+The config also evaluates RoBERTa seed 1 and a character n-gram TF-IDF classifier
+(`type: ngram`) as diagnostics. Results and discussion: [`results/PHASE3.md`](results/PHASE3.md).
+
 `configs/dev_dryrun_qwen3_0.6b.yaml` runs the same pipeline on CPU with the small
 Qwen3-0.6B pair (`scripts/extract.py ... --limit 600`) to check everything end to end;
 its outputs stay under `DATA_DIR` and are not results.
