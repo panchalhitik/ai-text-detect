@@ -36,27 +36,35 @@
 | all (in-dist.)    | length_only   |          17   |   0.571 |         0.83 |
 | all (in-dist.)    | roberta_seed1 |          98.9 |   0.999 |         0.58 |
 | all (in-dist.)    | char_ngram    |          94.9 |   0.996 |         1.41 |
+| all (in-dist.)    | roberta_seed2 |          98.8 |   0.999 |         0.91 |
 | GPT               | length_only   |          22.4 |   0.54  |         0.83 |
 | GPT               | roberta_seed1 |          98.7 |   0.999 |         0.83 |
 | GPT               | char_ngram    |          97.2 |   0.997 |         1.33 |
+| GPT               | roberta_seed2 |          98.7 |   1     |         0.41 |
 | Llama             | length_only   |           4.5 |   0.467 |         0.83 |
 | Llama             | roberta_seed1 |          99.5 |   1     |         0.83 |
 | Llama             | char_ngram    |          97.5 |   0.998 |         1.33 |
+| Llama             | roberta_seed2 |          99.6 |   1     |         1.33 |
 | Mistral           | length_only   |          18.8 |   0.572 |         0.83 |
 | Mistral           | roberta_seed1 |          99.5 |   1     |         0.91 |
 | Mistral           | char_ngram    |          92   |   0.995 |         1.57 |
+| Mistral           | roberta_seed2 |          99.2 |   1     |         0.66 |
 | MPT               | length_only   |          52.3 |   0.751 |         0.83 |
 | MPT               | roberta_seed1 |          98.6 |   0.999 |         1.41 |
 | MPT               | char_ngram    |          93.3 |   0.994 |         1.33 |
+| MPT               | roberta_seed2 |          98.8 |   0.999 |         0.91 |
 | Cohere            | length_only   |          17.9 |   0.619 |         0.83 |
 | Cohere            | roberta_seed1 |          85.2 |   0.986 |         0.99 |
 | Cohere            | char_ngram    |          62.7 |   0.945 |         1.24 |
+| Cohere            | roberta_seed2 |          88.9 |   0.988 |         1.16 |
 | Qwen              | length_only   |          19.4 |   0.656 |         0.83 |
 | Qwen              | roberta_seed1 |          98.1 |   0.999 |         0.83 |
 | Qwen              | char_ngram    |          90.6 |   0.986 |         1.49 |
+| Qwen              | roberta_seed2 |          98.8 |   0.999 |         0.91 |
 | Gemma             | length_only   |           4.3 |   0.587 |         0.83 |
 | Gemma             | roberta_seed1 |         100   |   1     |         1.16 |
 | Gemma             | char_ngram    |         100   |   1     |         1.49 |
+| Gemma             | roberta_seed2 |         100   |   1     |         1.08 |
 
 ## Logistic regression: inner group-CV AUROC per C (training rows only)
 

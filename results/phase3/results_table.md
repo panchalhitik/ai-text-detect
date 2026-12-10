@@ -1,6 +1,6 @@
 # Results
 
-Scorer pair: observer `Qwen/Qwen3-1.7B-Base`, performer `Qwen/Qwen3-1.7B`. Threshold = 99th percentile of each detector's scores on human calibration texts. TPR@1%FPR = TPR at that threshold; 'Test FPR' = actual FPR on human test texts; 'TPR@1%FPR (ROC)' = read off the test ROC curve (sanity check). 95% CIs: 1000 bootstrap resamples of the test set. Config fingerprint `ca3444ef0e15`, git `4c3f3e37fc6f294a923bd06acd4ae844820e94e7-dirty`.
+Scorer pair: observer `Qwen/Qwen3-1.7B-Base`, performer `Qwen/Qwen3-1.7B`. Threshold = 99th percentile of each detector's scores on human calibration texts. TPR@1%FPR = TPR at that threshold; 'Test FPR' = actual FPR on human test texts; 'TPR@1%FPR (ROC)' = read off the test ROC curve (sanity check). 95% CIs: 1000 bootstrap resamples of the test set. Config fingerprint `0b5eae03ec70`, git `88971a98408fdeb21f9cb3f49bf17028299ea143-dirty`.
 
 | Held-out family   | Detector                 | TPR@1%FPR % [95% CI]   | AUROC [95% CI]       |   Test FPR % |   TPR@1%FPR (ROC) % | n AI / n human   |
 |:------------------|:-------------------------|:-----------------------|:---------------------|-------------:|--------------------:|:-----------------|

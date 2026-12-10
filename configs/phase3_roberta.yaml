@@ -48,5 +48,8 @@ eval:
       max_features: 200000
       C: 10.0
       diagnostic: true
-    # roberta_seed2 (same block, seed: 2) is added once lofo_Gemma_seed2 is trained; the
-    # Colab run was cut off by the daily GPU limit after 7 of its 8 folds.
+    roberta_seed2:
+      type: external
+      path: ${DATA_DIR}/roberta/roberta-base
+      seed: 2
+      diagnostic: true

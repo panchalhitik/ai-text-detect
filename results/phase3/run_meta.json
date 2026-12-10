@@ -1,6 +1,6 @@
 {
   "environment": {
-    "time_utc": "2026-12-09T15:46:22+00:00",
+    "time_utc": "2026-12-10T18:13:16+00:00",
     "python": "3.13.5",
     "platform": "Windows-11-10.0.26300-SP0",
     "packages": {
@@ -13,7 +13,7 @@
       "matplotlib": "3.11.2",
       "pyyaml": "6.0.4"
     },
-    "git_commit": "4c3f3e37fc6f294a923bd06acd4ae844820e94e7-dirty"
+    "git_commit": "88971a98408fdeb21f9cb3f49bf17028299ea143-dirty"
   },
   "config": {
     "scorer": {
@@ -186,6 +186,12 @@
           "max_features": 200000,
           "C": 10.0,
           "diagnostic": true
+        },
+        "roberta_seed2": {
+          "type": "external",
+          "path": "./data/roberta/roberta-base",
+          "seed": 2,
+          "diagnostic": true
         }
       }
     },
@@ -246,7 +252,7 @@
     },
     "_config_path": "C:\\Users\\panch\\Downloads\\Projects\\ai-text-detect\\configs\\phase3_roberta.yaml"
   },
-  "config_fingerprint": "ca3444ef0e15",
+  "config_fingerprint": "0b5eae03ec70",
   "features_dir": "data\\features\\qwen3-1.7b, data\\features_selfgen\\qwen3-1.7b",
   "n_texts_evaluated": 16494,
   "n_texts_in_dataset": 16494,
